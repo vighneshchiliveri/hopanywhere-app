@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hopanywhere: send files with a 6-digit key</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#fff;--ink:#111;--line:#ddd;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#111;--ink:#eee;--line:#333;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Bricolage Grotesque",system-ui,sans-serif}
+main{min-height:100vh;max-width:360px;margin:auto;padding:calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;justify-content:center;gap:24px;text-align:center}
+h1{font-size:2.5rem;font-weight:800;letter-spacing:-.02em;margin:0}
+.tabs{display:flex;justify-content:center;gap:24px;margin-bottom:24px}
+button,.get{font:inherit;font-weight:600;padding:10px 20px;border:1px solid var(--ink);border-radius:6px;background:var(--ink);color:var(--bg);cursor:pointer;text-decoration:none;display:inline-block}
+.tabs button{background:none;border:0;border-radius:0;color:var(--ink);padding:4px 0;opacity:.45}
+.tabs button[aria-selected=true]{opacity:1;border-bottom:1px solid var(--ink)}
+button:disabled{opacity:.25;cursor:default}
+:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+#drop{display:block;border:1px dashed var(--line);border-radius:6px;padding:48px 12px;margin-bottom:12px;cursor:pointer;overflow-wrap:anywhere}
+#drop.over{border-color:var(--ink)}
+#key{font-size:2.5rem;letter-spacing:.2em;margin-bottom:16px}
+#code{width:100%;font:2rem "Bricolage Grotesque",system-ui,sans-serif;letter-spacing:.3em;text-align:center;padding:10px;margin-bottom:12px;border:1px solid var(--line);border-radius:6px;background:none;color:var(--ink)}
+.wide{width:100%}
+progress{width:100%;height:4px;margin-top:16px;accent-color:var(--ink)}
+p:empty{display:none}
+[hidden]{display:none!important}
+#chips{list-style:none;padding:0;margin:0 0 12px;text-align:left}
+#chips li{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:6px;padding:8px 8px 8px 12px;margin-bottom:8px}
+#chips span{flex:1;min-width:0;overflow-wrap:anywhere}
+#chips small{opacity:.55;white-space:nowrap}
+#chips button{background:none;border:0;color:var(--ink);padding:2px 8px;font-size:1.25rem}
+#chips{max-height:40vh;overflow-y:auto}
+#chips button{flex:none}
+#list{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+#list .get{display:block;width:100%;overflow-wrap:anywhere;line-height:1.4}
+#share button{margin:4px}
+#status{margin:16px 0 0}
+progress{transition:none}
+#pct{margin:4px 0 0;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<main>
+<h1>Hopanywhere</h1>
+<div class="box">
+<div class="tabs" role="tablist">
+<button id="tSend" role="tab" aria-selected="true">Send</button>
+<button id="tRecv" role="tab" aria-selected="false">Receive</button>
+</div>
+<div id="send">
+<label id="drop" for="files">Drop files</label>
+<input id="files" type="file" multiple hidden>
+<ul id="chips"></ul>
+<button id="go" class="wide" disabled>Get my key</button>
+<div id="share" hidden>
+<div id="key"></div>
+<button id="copy">Copy link</button> <button id="stop">Cancel</button>
+</div>
+</div>
+<div id="recv" hidden>
+<input id="code" inputmode="numeric" maxlength="6" placeholder="000000" aria-label="6-digit key">
+<button id="get" class="wide">Receive files</button>
+<div id="list"></div>
+</div>
+<progress id="bar" max="1" value="0" hidden></progress>
+<p id="pct"></p>
+<p id="status" aria-live="polite"></p>
+</div>
+</main>
+<script src="peerjs.min.js"></script>
+<script src="jszip.min.js"></script>
+<script>
+const $=id=>document.getElementById(id), PRE='hopanywhere-v1-', CHUNK=1<<20, PIECE=1<<17;
+let files=[], peer, timer;
+const say=t=>$('status').textContent=t;
+const progress=(v,note='')=>{$('bar').hidden=false;$('bar').value=v;$('pct').textContent=Math.floor(v*100)+'%'+note};
+
+function reset(){job++;clearTimeout(timer);peer&&peer.destroy();peer=null;$('bar').hidden=true;$('pct').textContent='';$('share').hidden=true;$('go').hidden=false;$('get').disabled=false;say('')}
+function tab(s){reset();$('send').hidden=!s;$('recv').hidden=s;$('tSend').setAttribute('aria-selected',s);$('tRecv').setAttribute('aria-selected',!s)}
+$('tSend').onclick=()=>tab(true);$('tRecv').onclick=()=>tab(false);
+
+const size=b=>b<1024?b+' B':b<1048576?(b/1024).toFixed(1)+' KB':b<1073741824?(b/1048576).toFixed(1)+' MB':(b/1073741824).toFixed(2)+' GB';
+function show(){
+  $('chips').replaceChildren(...files.map((f,i)=>{
+    const li=document.createElement('li'),name=document.createElement('span'),info=document.createElement('small'),x=document.createElement('button');
+    name.textContent=f.name;info.textContent=size(f.size);
+    x.type='button';x.textContent='×';x.setAttribute('aria-label','Remove '+f.name);
+    x.onclick=()=>{reset();files.splice(i,1);show()};
+    li.append(name,info,x);return li;
+  }));
+  $('drop').textContent=files.length?'Add more':'Drop files';
+  $('go').disabled=!files.length;
+}
+function pick(f){files=files.concat([...f]);show()}
+$('files').onchange=e=>{reset();pick(e.target.files);e.target.value=''};
+['dragover','dragleave','drop'].forEach(n=>$('drop').addEventListener(n,e=>{e.preventDefault();$('drop').classList.toggle('over',n==='dragover');if(n==='drop'){reset();pick(e.dataTransfer.files)}}));
+
+let job=0;
+async function bundle(){
+  if(files.length<2)return files;
+  if(!window.JSZip)throw new Error('no zip');
+  const zip=new JSZip(),used=new Set();
+  for(const f of files){
+    let n=f.name,k=1;
+    while(used.has(n))n=(k++)+'-'+f.name;
+    used.add(n);zip.file(n,f);
+  }
+  const blob=await zip.generateAsync({type:'blob',compression:'STORE'},m=>progress(m.percent/100));
+  return [new File([blob],'hopanywhere-files.zip',{type:'application/zip'})];
+}
+
+async function start(){
+  reset();
+  if(!window.Peer)return say('The connection library did not load. Check your internet and reload.');
+  const key=String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900000);
+  let out,joined=0,finished=0;
+  const shares=new Map();
+  const live=()=>{if(shares.size)progress([...shares.values()].reduce((a,b)=>a+b,0)/shares.size)};
+  const mine=job;
+  $('go').hidden=true;say(files.length>1?'Zipping…':'Creating your key…');
+  try{out=await bundle()}catch(e){if(mine===job){reset();say('Could not make the zip. Try fewer or smaller files.')}return}
+  if(mine!==job)return;
+  $('bar').hidden=true;$('pct').textContent='';say('Creating your key…');
+  peer=new Peer(PRE+key);
+  peer.on('open',()=>{$('key').textContent=key;$('share').hidden=false;say('Waiting for the receiver…');
+    timer=setTimeout(()=>{peer.disconnect();$('share').hidden=true;$('go').hidden=false;say('Key expired for new receivers. Active transfers continue.')},600000)});
+  const report=()=>say(joined+' connected · '+finished+' received');
+  peer.on('connection',c=>{
+    c.on('open',()=>{joined++;report();transfer(c,out,()=>{finished++;report()},mine,v=>{v===null?shares.delete(c):shares.set(c,v);live()})});
+  });
+  peer.on('error',e=>{if(mine!==job)return;if(e.type==='unavailable-id'&&!joined)return start();if(!joined){reset();say('Could not connect. Try again.')}});
+}
+$('go').onclick=start;$('stop').onclick=()=>{reset();say('Transfer cancelled.')};
+$('copy').onclick=()=>navigator.clipboard.writeText('https://hopanywhere.vercel.app/'+'#'+$('key').textContent).then(()=>say('Link copied.'),()=>say('Copy failed. Share the 6-digit key.'));
+
+function transfer(c,files,onDone,mine,onProgress){
+  const total=files.reduce((a,f)=>a+f.size,0)||1;
+  let i=0,off=0,complete=false;
+  onProgress(0);
+  async function next(){
+    const f=files[i];
+    if(!f){c.send({type:'done'});return}
+    if(off===0)c.send({type:'file',name:f.name,mime:f.type,total});
+    const data=await f.slice(off,off+CHUNK).arrayBuffer();
+    off+=data.byteLength;
+    let p=0;
+    do{
+      const end=p+PIECE>=data.byteLength;
+      c.send({type:'chunk',data:data.slice(p,p+PIECE),end,last:end&&off>=f.size});
+      p+=PIECE;
+    }while(p<data.byteLength);
+    if(off>=f.size){i++;off=0}
+  }
+  c.on('data',m=>{
+    if(m==='next')next();
+    else if(m==='got'&&!complete){complete=true;onProgress(1);onDone()}
+    else if(m&&m.got!==undefined&&mine===job)onProgress(m.got/total);
+  });
+  c.on('close',()=>{if(!complete&&mine===job){onProgress(null);say('A receiver disconnected.')}});
+  next();
+}
+
+const FS=window.Capacitor&&Capacitor.Plugins.Filesystem, DIR='DOCUMENTS';
+const b64=d=>{const u=new Uint8Array(d);let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)};
+async function newFile(name){
+  const safe=name.replace(/[\\/:*?"<>|]/g,'_');
+  const path='Hopanywhere/'+Date.now()+'-'+safe;
+  await FS.requestPermissions().catch(()=>{});
+  await FS.writeFile({path,directory:DIR,data:'',recursive:true});
+  return path;
+}
+$('get').onclick=()=>{
+  const key=$('code').value.trim();
+  if(!/^\d{6}$/.test(key))return say('Enter all 6 digits.');
+  if(!window.Peer)return say('The connection library did not load. Check your internet and reload.');
+  reset();$('list').textContent='';$('get').disabled=true;say('Connecting…');
+  peer=new Peer();
+  const fail=t=>{reset();say(t)};
+  peer.on('error',e=>fail(e.type==='peer-unavailable'?'No sender found for that key.':'Could not connect. Try again.'));
+  peer.on('open',()=>{
+    const c=peer.connect(PRE+key,{reliable:true});
+    let meta,path,done=false,got=0,began=0,queue=Promise.resolve();
+    c.on('open',()=>say('Receiving…'));
+    async function handle(m){
+      if(m.type==='done'){done=true;c.send('got');progress(1);say('Saved in Documents/Hopanywhere.');$('get').disabled=false;return}
+      if(m.type==='file'){meta=m;path=await newFile(m.name);return}
+      await FS.appendFile({path,directory:DIR,data:b64(m.data)});
+      got+=m.data.byteLength;began=began||performance.now();
+      const secs=(performance.now()-began)/1000;
+      progress(got/(meta.total||1),secs>.5?' · '+size(got/secs|0)+'/s':'');
+      c.send({got});
+      if(m.last){const p=document.createElement('p');p.textContent='Saved '+meta.name;$('list').append(p)}
+      if(m.end)c.send('next');
+    }
+    c.on('data',m=>{queue=queue.then(()=>handle(m)).catch(()=>fail('Could not save the file. Check storage space and permission.'))});
+    c.on('close',()=>{if(!done)fail('The connection closed before the transfer finished.')});
+  });
+};
+const h=location.hash.slice(1);
+if(/^\d{6}$/.test(h)){tab(false);$('code').value=h}
+</script>
+</body>
+</html>
