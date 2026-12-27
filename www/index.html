@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Hopanywhere: send files with a 6-digit key</title>
+<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48cmVjdCB3aWR0aD0iMTAwIiBoZWlnaHQ9IjEwMCIgcng9IjIyIiBmaWxsPSIjMDAwIi8+PHBhdGggZmlsbD0iI2ZmZiIgZD0iTTYwLjU5Njk2OTY5Njk2OTY5NCA3Ni4wVjU0Ljg4NDg0ODQ4NDg0ODQ5SDM5LjQwMzAzMDMwMzAzMDMwNlY3Ni4wSDI2LjcxODE4MTgxODE4MTgyVjI0LjAwMDAwMDAwMDAwMDAwN0gzOS40MDMwMzAzMDMwMzAzMDZWNDQuNjQyNDI0MjQyNDI0MjRINjAuNTk2OTY5Njk2OTY5Njk0VjI0LjAwMDAwMDAwMDAwMDAwN0g3My4yODE4MTgxODE4MTgxOFY3Ni4wWiIvPjwvc3ZnPg==">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#fff;--ink:#111;--line:#ddd;color-scheme:light}
@@ -43,7 +44,7 @@ progress{transition:none}
 </head>
 <body>
 <main>
-<h1>Hopanywhere</h1>
+<div><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48cmVjdCB3aWR0aD0iMTAwIiBoZWlnaHQ9IjEwMCIgcng9IjIyIiBmaWxsPSIjMDAwIi8+PHBhdGggZmlsbD0iI2ZmZiIgZD0iTTYwLjU5Njk2OTY5Njk2OTY5NCA3Ni4wVjU0Ljg4NDg0ODQ4NDg0ODQ5SDM5LjQwMzAzMDMwMzAzMDMwNlY3Ni4wSDI2LjcxODE4MTgxODE4MTgyVjI0LjAwMDAwMDAwMDAwMDAwN0gzOS40MDMwMzAzMDMwMzAzMDZWNDQuNjQyNDI0MjQyNDI0MjRINjAuNTk2OTY5Njk2OTY5Njk0VjI0LjAwMDAwMDAwMDAwMDAwN0g3My4yODE4MTgxODE4MTgxOFY3Ni4wWiIvPjwvc3ZnPg==" alt="" width="72" height="72"><h1>Hopanywhere</h1></div>
 <div class="box">
 <div class="tabs" role="tablist">
 <button id="tSend" role="tab" aria-selected="true">Send</button>
@@ -54,6 +55,7 @@ progress{transition:none}
 <input id="files" type="file" multiple hidden>
 <ul id="chips"></ul>
 <button id="go" class="wide" disabled>Get my key</button>
+<p><button class="wide" onclick="location.href='hopanywhere://offline'">Send offline</button></p>
 <div id="share" hidden>
 <div id="key"></div>
 <button id="copy">Copy link</button> <button id="stop">Cancel</button>
